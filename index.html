@@ -1,0 +1,949 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Folha de Parada — PCR / ACLS</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+                        mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Google Fonts Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        /* Custom animations and touch improvements for ER use */
+        body {
+            background-color: #090d16;
+            color: #f8fafc;
+            -webkit-tap-highlight-color: transparent;
+            touch-action: manipulation;
+        }
+        @keyframes pulse-urgent {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); border-color: #ef4444; background-color: rgba(127, 29, 29, 0.45); }
+            50% { box-shadow: 0 0 0 12px rgba(239, 68, 68, 0); border-color: #fca5a5; background-color: rgba(185, 28, 28, 0.65); }
+        }
+        @keyframes pulse-warning {
+            0%, 100% { border-color: #f59e0b; background-color: rgba(120, 53, 15, 0.35); }
+            50% { border-color: #fcd34d; background-color: rgba(180, 83, 9, 0.5); }
+        }
+        .animate-urgent {
+            animation: pulse-urgent 1.2s infinite;
+        }
+        .animate-warning {
+            animation: pulse-warning 2s infinite;
+        }
+        /* Smooth custom scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans antialiased selection:bg-blue-600 selection:text-white pb-20">
+
+    <!-- ======================== HEADER & MAIN TIMER ======================== -->
+    <header class="sticky top-0 z-40 bg-slate-950/95 backdrop-blur-md border-b border-slate-800 shadow-lg">
+        <div class="max-w-5xl mx-auto px-3 py-2.5 sm:px-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <!-- Title & Status -->
+                <div class="flex items-center gap-2.5">
+                    <div id="statusDot" class="w-3.5 h-3.5 rounded-full bg-slate-600 transition-colors"></div>
+                    <div>
+                        <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white leading-tight">
+                            Folha de Parada <span class="text-red-500">PCR</span> <span class="text-slate-400 font-semibold text-sm hidden sm:inline">/ ACLS</span>
+                        </h1>
+                        <p id="statusText" class="text-[11px] font-medium text-slate-400 uppercase tracking-wider">Aguardando início</p>
+                    </div>
+                </div>
+
+                <!-- Main Timer Display & Controls -->
+                <div class="flex items-center gap-2">
+                    <div class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-right min-w-[96px]">
+                        <span class="block text-[10px] font-bold uppercase tracking-widest text-slate-400 leading-none">Tempo Total</span>
+                        <span id="mainTimerDisplay" class="font-mono text-2xl sm:text-3xl font-black text-white leading-none tabular-nums">00:00</span>
+                    </div>
+
+                    <button id="btnToggleSound" onclick="toggleSound()" title="Ativar/Desativar alerta sonoro"
+                        class="h-12 w-12 flex items-center justify-center rounded-xl bg-slate-800 border border-slate-700 text-slate-300 hover:bg-slate-700 active:scale-95 transition">
+                        <span id="soundIcon" class="text-xl">🔔</span>
+                    </button>
+
+                    <button id="btnStartPause" onclick="toggleMainTimer()"
+                        class="h-12 px-4 sm:px-5 rounded-xl font-bold text-sm sm:text-base uppercase tracking-wide shadow-md transition active:scale-95 bg-emerald-600 hover:bg-emerald-500 text-white flex items-center gap-1.5">
+                        <span id="startPauseText">Iniciar PCR</span>
+                    </button>
+
+                    <button onclick="openResetModal()" title="Reiniciar tudo"
+                        class="h-12 w-11 flex items-center justify-center rounded-xl bg-slate-800 border border-slate-700 text-slate-300 hover:bg-red-900/50 hover:text-red-300 hover:border-red-700 active:scale-95 transition">
+                        ↺
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- ======================== MAIN CONTENT ======================== -->
+    <main class="max-w-5xl w-full mx-auto px-3 sm:px-4 pt-3 space-y-3.5 flex-1">
+
+        <!-- Patient Quick-Info Bar (Collapsible) -->
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+            <button onclick="togglePatientPanel()" class="w-full px-4 py-2.5 flex items-center justify-between text-left hover:bg-slate-800/50 transition">
+                <div class="flex items-center gap-2 text-xs sm:text-sm font-semibold text-slate-300">
+                    <span>👤 Dados do Paciente (Opcional)</span>
+                    <span id="patientSummaryBadge" class="text-xs font-normal text-slate-400 truncate max-w-[180px] sm:max-w-xs"></span>
+                </div>
+                <span id="patientChevron" class="text-slate-400 text-xs transition-transform">▼</span>
+            </button>
+            <div id="patientPanel" class="hidden px-4 pb-3.5 pt-1 border-t border-slate-800/80">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-400 uppercase mb-1">Nome / Leito</label>
+                        <input id="ptName" type="text" placeholder="Ex: João S. / Leito 04" oninput="updatePatientSummary()"
+                            class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-400 uppercase mb-1">Idade</label>
+                        <input id="ptAge" type="number" placeholder="Ex: 64" oninput="updatePatientSummary()"
+                            class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-400 uppercase mb-1">Peso Aprox. (kg)</label>
+                        <input id="ptWeight" type="number" placeholder="Ex: 70" oninput="updatePatientSummary()"
+                            class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500">
+                    </div>
+                </div>
+                <p id="weightHint" class="text-xs text-amber-400/90 mt-2 hidden"></p>
+            </div>
+        </section>
+
+        <!-- Dual ACLS Timers -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <!-- Ciclo de RCP (2 min countdown) -->
+            <div id="rcpCard" class="bg-slate-900 border-2 border-slate-800 rounded-2xl p-3.5 transition-all">
+                <div class="flex items-start justify-between gap-2 mb-2">
+                    <div>
+                        <span class="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+                            ⏱ Ciclo de RCP (2 min)
+                        </span>
+                        <p id="rcpStatusMsg" class="text-[11px] text-slate-400 mt-0.5">Trocar compressor / Checar ritmo</p>
+                    </div>
+                    <span class="text-xs font-semibold bg-slate-800 text-slate-300 px-2.5 py-1 rounded-lg">
+                        Ciclo #<span id="rcpCycleCount">1</span>
+                    </span>
+                </div>
+
+                <div class="flex items-center justify-between gap-3">
+                    <span id="rcpTimerDisplay" class="font-mono text-4xl sm:text-5xl font-black text-white tabular-nums tracking-tight">02:00</span>
+                    <button onclick="restartRcpCycle(true)"
+                        class="min-h-[48px] px-4 rounded-xl bg-amber-600 hover:bg-amber-500 active:scale-95 text-slate-950 font-extrabold text-xs sm:text-sm uppercase tracking-wide shadow transition">
+                        Reiniciar<br>Ciclo 2m
+                    </button>
+                </div>
+
+                <!-- Progress Bar -->
+                <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden mt-3">
+                    <div id="rcpProgressBar" class="h-full bg-amber-500 transition-all duration-300" style="width: 100%"></div>
+                </div>
+            </div>
+
+            <!-- Timer de Adrenalina (3-5 min stopwatch) -->
+            <div id="adrenCard" class="bg-slate-900 border-2 border-slate-800 rounded-2xl p-3.5 transition-all">
+                <div class="flex items-start justify-between gap-2 mb-2">
+                    <div>
+                        <span class="text-xs font-bold uppercase tracking-wider text-yellow-400 flex items-center gap-1.5">
+                            💉 Última Adrenalina
+                        </span>
+                        <p id="adrenStatusMsg" class="text-[11px] text-slate-400 mt-0.5">Intervalo alvo: 3 a 5 min</p>
+                    </div>
+                    <span class="text-xs font-bold bg-yellow-500/20 text-yellow-300 border border-yellow-500/30 px-2.5 py-1 rounded-lg">
+                        Total: <span id="adrenCountBadge">0</span> dose(s)
+                    </span>
+                </div>
+
+                <div class="flex items-center justify-between gap-3">
+                    <span id="adrenTimerDisplay" class="font-mono text-4xl sm:text-5xl font-black text-slate-400 tabular-nums tracking-tight">--:--</span>
+                    <button onclick="logAdrenaline()"
+                        class="min-h-[48px] px-4 rounded-xl bg-yellow-500 hover:bg-yellow-400 active:scale-95 text-slate-950 font-extrabold text-xs sm:text-sm uppercase tracking-wide shadow transition">
+                        + Adrenalina<br>1 mg EV/IO
+                    </button>
+                </div>
+
+                <!-- Indicator markers -->
+                <div class="flex items-center justify-between text-[10px] font-bold mt-3 text-slate-500">
+                    <span>0m</span>
+                    <span class="text-yellow-500">▲ 3m (Janela)</span>
+                    <span class="text-red-400">▲ 5m (Máximo)</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Rhythm & Defibrillation Grid -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+            <!-- Ritmo Inicial / Atual -->
+            <div class="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-2xl p-3.5">
+                <div class="flex items-center justify-between mb-2.5">
+                    <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300">📉 Ritmo Inicial / Atual</h2>
+                    <span id="activeRhythmLabel" class="text-xs font-semibold text-slate-400">Nenhum selecionado</span>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <button onclick="logRhythm('FV', true)" data-rhythm="FV"
+                        class="rhythm-btn min-h-[54px] px-2 py-2 rounded-xl border-2 border-red-900/70 bg-red-950/40 hover:bg-red-900/60 text-red-200 font-extrabold text-sm transition active:scale-95 flex flex-col items-center justify-center">
+                        <span>FV</span>
+                        <span class="text-[10px] font-medium text-red-300/80">Chocável</span>
+                    </button>
+                    <button onclick="logRhythm('TV sem pulso', true)" data-rhythm="TV sem pulso"
+                        class="rhythm-btn min-h-[54px] px-2 py-2 rounded-xl border-2 border-red-900/70 bg-red-950/40 hover:bg-red-900/60 text-red-200 font-extrabold text-sm transition active:scale-95 flex flex-col items-center justify-center">
+                        <span>TV s/ pulso</span>
+                        <span class="text-[10px] font-medium text-red-300/80">Chocável</span>
+                    </button>
+                    <button onclick="logRhythm('AESP', false)" data-rhythm="AESP"
+                        class="rhythm-btn min-h-[54px] px-2 py-2 rounded-xl border-2 border-slate-700 bg-slate-800/80 hover:bg-slate-700 text-slate-100 font-extrabold text-sm transition active:scale-95 flex flex-col items-center justify-center">
+                        <span>AESP</span>
+                        <span class="text-[10px] font-medium text-slate-400">Não chocável</span>
+                    </button>
+                    <button onclick="logRhythm('Assistolia', false)" data-rhythm="Assistolia"
+                        class="rhythm-btn min-h-[54px] px-2 py-2 rounded-xl border-2 border-slate-700 bg-slate-800/80 hover:bg-slate-700 text-slate-100 font-extrabold text-sm transition active:scale-95 flex flex-col items-center justify-center">
+                        <span>Assistolia</span>
+                        <span class="text-[10px] font-medium text-slate-400">Não chocável</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Choque / Desfibrilação -->
+            <div class="lg:col-span-5 bg-slate-900 border border-red-900/50 rounded-2xl p-3.5">
+                <div class="flex items-center justify-between mb-2.5">
+                    <h2 class="text-xs font-bold uppercase tracking-wider text-red-400">⚡ Desfibrilação / Choque</h2>
+                    <span class="text-xs font-bold bg-red-500/20 text-red-300 border border-red-500/30 px-2 py-0.5 rounded-lg">
+                        Choques: <span id="shockCountBadge">0</span>
+                    </span>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5 mb-2">
+                    <button onclick="selectEnergy(120)" data-energy="120" class="energy-btn flex-1 min-h-[38px] rounded-lg text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700">120J</button>
+                    <button onclick="selectEnergy(150)" data-energy="150" class="energy-btn flex-1 min-h-[38px] rounded-lg text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700">150J</button>
+                    <button onclick="selectEnergy(200)" data-energy="200" class="energy-btn flex-1 min-h-[38px] rounded-lg text-xs font-bold bg-red-600 text-white border border-red-400">200J</button>
+                    <button onclick="selectEnergy(360)" data-energy="360" class="energy-btn flex-1 min-h-[38px] rounded-lg text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700">360J</button>
+                </div>
+                <button onclick="logShock()"
+                    class="w-full min-h-[50px] rounded-xl bg-red-600 hover:bg-red-500 active:scale-[0.98] text-white font-black text-sm uppercase tracking-wider shadow-lg shadow-red-900/30 transition flex items-center justify-center gap-2">
+                    <span>⚡ APLICAR CHOQUE (<span id="selectedEnergyLabel">200J</span>)</span>
+                </button>
+            </div>
+        </section>
+
+        <!-- Drogas (ACLS) -->
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-amber-400 mb-2.5">💊 Drogas & Medicações (ACLS)</h2>
+            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
+                <button onclick="logAdrenaline()"
+                    class="min-h-[52px] p-2 rounded-xl bg-yellow-600/20 hover:bg-yellow-600/35 border border-yellow-500/50 text-yellow-200 font-bold text-xs active:scale-95 transition flex flex-col items-center justify-center text-center leading-tight">
+                    <span>Adrenalina</span>
+                    <span class="text-[10px] font-normal text-yellow-300/80">1 mg EV/IO</span>
+                </button>
+                <button onclick="logDrug('Amiodarona 300 mg (1ª dose)', 'amiodarona')"
+                    class="min-h-[52px] p-2 rounded-xl bg-amber-600/20 hover:bg-amber-600/35 border border-amber-500/40 text-amber-200 font-bold text-xs active:scale-95 transition flex flex-col items-center justify-center text-center leading-tight">
+                    <span>Amiodarona</span>
+                    <span class="text-[10px] font-normal text-amber-300/80">300 mg (1ª)</span>
+                </button>
+                <button onclick="logDrug('Amiodarona 150 mg (2ª dose)', 'amiodarona')"
+                    class="min-h-[52px] p-2 rounded-xl bg-amber-600/15 hover:bg-amber-600/30 border border-amber-500/30 text-amber-200 font-bold text-xs active:scale-95 transition flex flex-col items-center justify-center text-center leading-tight">
+                    <span>Amiodarona</span>
+                    <span class="text-[10px] font-normal text-amber-300/80">150 mg (2ª)</span>
+                </button>
+                <button onclick="logDrug('Lidocaína 1-1,5 mg/kg', 'lidocaina')"
+                    class="min-h-[52px] p-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs active:scale-95 transition flex flex-col items-center justify-center text-center leading-tight">
+                    <span>Lidocaína</span>
+                    <span class="text-[10px] font-normal text-slate-400">1-1,5 mg/kg</span>
+                </button>
+                <button onclick="logDrug('Bicarbonato de Sódio', 'bicarbonato')"
+                    class="min-h-[52px] p-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs active:scale-95 transition flex flex-col items-center justify-center text-center leading-tight">
+                    <span>Bicarbonato</span>
+                    <span class="text-[10px] font-normal text-slate-400">de Sódio 8,4%</span>
+                </button>
+                <button onclick="logDrug('Sulfato de Magnésio', 'magnesio')"
+                    class="min-h-[52px] p-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs active:scale-95 transition flex flex-col items-center justify-center text-center leading-tight">
+                    <span>Sulf. Magnésio</span>
+                    <span class="text-[10px] font-normal text-slate-400">1-2 g EV</span>
+                </button>
+                <button onclick="logDrug('Gluconato de Cálcio 10%', 'calcio')"
+                    class="min-h-[52px] p-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs active:scale-95 transition flex flex-col items-center justify-center text-center leading-tight">
+                    <span>Gluc. Cálcio</span>
+                    <span class="text-[10px] font-normal text-slate-400">10% EV</span>
+                </button>
+
+                <!-- Quick Custom Drug / Conduct -->
+                <div class="col-span-2 sm:col-span-2 md:col-span-5 flex gap-2">
+                    <input id="customEventInput" type="text" placeholder="Outro medicamento ou conduta rápida (ex: SF 0,9% 500ml, Trombólise)..."
+                        onkeydown="if(event.key==='Enter') logCustomEvent()"
+                        class="flex-1 min-h-[52px] bg-slate-950 border border-slate-700 rounded-xl px-3 text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500">
+                    <button onclick="logCustomEvent()"
+                        class="min-h-[52px] px-4 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-bold text-xs uppercase active:scale-95 transition whitespace-nowrap">
+                        + Registrar
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Via Aérea & Acesso -->
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-blue-400 mb-2.5">🫁 Via Aérea & Acesso Vascular</h2>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <button onclick="logEvent('Via aérea avançada (TOT / Supraglótico)', 'airway')"
+                    class="min-h-[48px] px-3 rounded-xl bg-blue-600/20 hover:bg-blue-600/35 border border-blue-500/40 text-blue-200 font-bold text-xs active:scale-95 transition">
+                    TOT / Via Aérea
+                </button>
+                <button onclick="logEvent('Acesso venoso periférico (AVP)', 'airway')"
+                    class="min-h-[48px] px-3 rounded-xl bg-blue-600/20 hover:bg-blue-600/35 border border-blue-500/40 text-blue-200 font-bold text-xs active:scale-95 transition">
+                    Acesso Venoso
+                </button>
+                <button onclick="logEvent('Acesso intraósseo (IO)', 'airway')"
+                    class="min-h-[48px] px-3 rounded-xl bg-blue-600/20 hover:bg-blue-600/35 border border-blue-500/40 text-blue-200 font-bold text-xs active:scale-95 transition">
+                    Acesso IO
+                </button>
+                <div class="flex gap-1.5">
+                    <input id="etco2Input" type="number" placeholder="ETCO₂"
+                        class="w-20 bg-slate-950 border border-slate-700 rounded-xl px-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 text-center">
+                    <button onclick="logEtco2()"
+                        class="flex-1 min-h-[48px] px-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs active:scale-95 transition">
+                        Capno
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Checklist 5H e 5T -->
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300 mb-2.5">✅ Checklist Rápido: 5H e 5T (Causas Reversíveis)</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <!-- 5H -->
+                <div class="space-y-1.5">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-cyan-400">5H</span>
+                    <div class="grid grid-cols-1 gap-1.5" id="checklist5H"></div>
+                </div>
+                <!-- 5T -->
+                <div class="space-y-1.5">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-purple-400">5T</span>
+                    <div class="grid grid-cols-1 gap-1.5" id="checklist5T"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Desfecho -->
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300 mb-2.5">🏁 Desfecho da PCR</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button onclick="logOutcome('RCE')"
+                    class="min-h-[56px] rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white font-black text-sm uppercase tracking-wider shadow-lg shadow-emerald-900/30 transition flex items-center justify-center gap-2">
+                    ✓ RCE (Retorno da Circulação Espontânea)
+                </button>
+                <button onclick="logOutcome('OBITO')"
+                    class="min-h-[56px] rounded-xl bg-slate-700 hover:bg-slate-600 border border-slate-500 active:scale-[0.98] text-slate-100 font-black text-sm uppercase tracking-wider transition flex items-center justify-center gap-2">
+                    ✕ Óbito / Interromper PCR
+                </button>
+            </div>
+        </section>
+
+        <!-- Cronologia / Registro de Eventos & Exportação -->
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div>
+                    <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300">📋 Cronologia de Eventos</h2>
+                    <p class="text-[11px] text-slate-400">Registro em tempo real (<span id="eventCount">0</span> itens)</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="undoLastEvent()"
+                        class="min-h-[42px] px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-xs font-bold active:scale-95 transition">
+                        ↶ Desfazer último
+                    </button>
+                    <button onclick="copyEvolution()"
+                        class="min-h-[42px] px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-extrabold shadow active:scale-95 transition flex items-center gap-1.5">
+                        📄 Copiar Evolução
+                    </button>
+                </div>
+            </div>
+
+            <div id="eventLogList" class="max-h-72 overflow-y-auto space-y-1.5 pr-1">
+                <div class="text-center py-6 text-slate-500 text-xs">
+                    Nenhum evento registrado ainda. Toque em <strong>Iniciar PCR</strong> ou em qualquer ação acima.
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- ======================== TOAST NOTIFICATION ======================== -->
+    <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-200">
+        <div class="bg-emerald-600 text-white px-5 py-3 rounded-full shadow-2xl font-bold text-sm flex items-center gap-2 border border-emerald-400/50">
+            <span>✓</span>
+            <span id="toastText">Copiado para a área de transferência!</span>
+        </div>
+    </div>
+
+    <!-- ======================== RESET CONFIRMATION MODAL ======================== -->
+    <div id="resetModal" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-sm w-full p-5 shadow-2xl">
+            <h3 class="text-lg font-extrabold text-white mb-1">Reiniciar Folha de Parada?</h3>
+            <p class="text-sm text-slate-400 mb-5">Todos os cronômetros, medicamentos e eventos registrados serão apagados.</p>
+            <div class="flex gap-2 justify-end">
+                <button onclick="closeResetModal()" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-bold">Cancelar</button>
+                <button onclick="confirmReset()" class="px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-sm font-bold">Sim, zerar tudo</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ======================== JAVASCRIPT LOGIC ======================== -->
+    <script>
+        // ===== State Management =====
+        let isRunning = false;
+        let isFinished = false;
+        let totalSeconds = 0;
+        let rcpSeconds = 120; // 2 min countdown
+        let rcpCycle = 1;
+        let adrenSeconds = null; // null until first dose
+        let mainInterval = null;
+
+        let soundEnabled = true;
+        let audioCtx = null;
+        let selectedEnergy = 200;
+        let currentRhythm = null;
+        let initialRhythm = null;
+        let outcome = null;
+
+        // Counters
+        let shockCount = 0;
+        let drugCounts = {
+            adrenalina: 0,
+            amiodarona: 0,
+            lidocaina: 0,
+            bicarbonato: 0,
+            magnesio: 0,
+            calcio: 0
+        };
+
+        // Events array
+        let events = [];
+
+        // 5H and 5T items
+        const items5H = [
+            { id: 'hipoxia', label: 'Hipóxia' },
+            { id: 'hipovolemia', label: 'Hipovolemia' },
+            { id: 'hidrogenio', label: 'Hidrogênio (Acidose)' },
+            { id: 'hipohiperk', label: 'Hipo/Hipercalemia' },
+            { id: 'hipotermia', label: 'Hipotermia' }
+        ];
+        const items5T = [
+            { id: 'tensao', label: 'Tensão (Pneumotórax)' },
+            { id: 'tamponamento', label: 'Tamponamento cardíaco' },
+            { id: 'toxinas', label: 'Toxinas' },
+            { id: 'tep', label: 'Trombose pulmonar (TEP)' },
+            { id: 'iam', label: 'Trombose coronariana (IAM)' }
+        ];
+        let checkedCauses = new Set();
+
+        // ===== Initialization =====
+        window.onload = function() {
+            renderChecklists();
+            updateTimerDisplays();
+        };
+
+        function renderChecklists() {
+            const c5h = document.getElementById('checklist5H');
+            const c5t = document.getElementById('checklist5T');
+            c5h.innerHTML = items5H.map(item => createCheckItemHtml(item)).join('');
+            c5t.innerHTML = items5T.map(item => createCheckItemHtml(item)).join('');
+        }
+
+        function createCheckItemHtml(item) {
+            const active = checkedCauses.has(item.id);
+            return `
+                <button onclick="toggleCause('${item.id}', '${item.label}')"
+                    class="w-full min-h-[44px] px-3 py-2 rounded-xl border text-left text-xs sm:text-sm font-semibold flex items-center justify-between transition active:scale-[0.98]
+                    ${active ? 'bg-indigo-600/30 border-indigo-400 text-indigo-100' : 'bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-600'}">
+                    <span>${item.label}</span>
+                    <span class="w-5 h-5 rounded-md flex items-center justify-center border text-xs
+                        ${active ? 'bg-indigo-500 border-indigo-300 text-white' : 'border-slate-600 text-transparent'}">✓</span>
+                </button>
+            `;
+        }
+
+        function toggleCause(id, label) {
+            if (checkedCauses.has(id)) {
+                checkedCauses.delete(id);
+            } else {
+                checkedCauses.add(id);
+                if (isRunning) {
+                    logEvent(`Causa revisada/suspeita: ${label}`, 'info');
+                }
+            }
+            renderChecklists();
+        }
+
+        // ===== Audio Alert (Web Audio API) =====
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            document.getElementById('soundIcon').textContent = soundEnabled ? '🔔' : '🔕';
+            if (soundEnabled) playBeep(880, 0.08);
+            showToast(soundEnabled ? 'Alerta sonoro ativado' : 'Alerta sonoro silenciado');
+        }
+
+        function playBeep(freq = 880, duration = 0.2) {
+            if (!soundEnabled) return;
+            try {
+                if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+                gain.gain.setValueAtTime(0.18, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + duration);
+            } catch (e) {
+                // Ignore audio errors on restricted browsers
+            }
+        }
+
+        // ===== Formatters =====
+        function formatMMSS(sec) {
+            const m = Math.floor(Math.max(0, sec) / 60).toString().padStart(2, '0');
+            const s = (Math.max(0, sec) % 60).toString().padStart(2, '0');
+            return `${m}:${s}`;
+        }
+
+        function getClockTime() {
+            const now = new Date();
+            return now.toTimeString().slice(0, 8);
+        }
+
+        // ===== Main Timer Controls =====
+        function toggleMainTimer() {
+            if (isFinished) return;
+            if (!isRunning) {
+                startPCR();
+            } else {
+                pausePCR();
+            }
+        }
+
+        function startPCR() {
+            if (isRunning) return;
+            isRunning = true;
+            if (totalSeconds === 0 && events.length === 0) {
+                logEvent('Início da PCR / Protocolo ACLS', 'start', true);
+            }
+            mainInterval = setInterval(tick, 1000);
+            updateHeaderStatus();
+        }
+
+        function pausePCR() {
+            isRunning = false;
+            clearInterval(mainInterval);
+            updateHeaderStatus();
+        }
+
+        function tick() {
+            totalSeconds++;
+            if (rcpSeconds > 0) {
+                rcpSeconds--;
+                if (rcpSeconds === 0) {
+                    // Alert: 2 min cycle finished
+                    playBeep(980, 0.25);
+                    setTimeout(() => playBeep(980, 0.25), 300);
+                    setTimeout(() => playBeep(1180, 0.4), 600);
+                }
+            }
+            if (adrenSeconds !== null) {
+                adrenSeconds++;
+                if (adrenSeconds === 180 || adrenSeconds === 300) {
+                    playBeep(660, 0.25);
+                }
+            }
+            updateTimerDisplays();
+        }
+
+        function updateHeaderStatus() {
+            const dot = document.getElementById('statusDot');
+            const txt = document.getElementById('statusText');
+            const btn = document.getElementById('btnStartPause');
+            const btnTxt = document.getElementById('startPauseText');
+
+            if (isFinished) {
+                dot.className = 'w-3.5 h-3.5 rounded-full bg-blue-400';
+                txt.textContent = outcome === 'RCE' ? 'Finalizado — RCE' : 'Finalizado — Óbito';
+                btn.className = 'h-12 px-4 sm:px-5 rounded-xl font-bold text-sm uppercase tracking-wide bg-slate-700 text-slate-400 cursor-not-allowed';
+                btnTxt.textContent = 'Encerrada';
+            } else if (isRunning) {
+                dot.className = 'w-3.5 h-3.5 rounded-full bg-red-500 animate-pulse';
+                txt.textContent = 'PCR em andamento';
+                btn.className = 'h-12 px-4 sm:px-5 rounded-xl font-bold text-sm sm:text-base uppercase tracking-wide shadow-md transition active:scale-95 bg-amber-600 hover:bg-amber-500 text-slate-950 flex items-center gap-1.5';
+                btnTxt.textContent = 'Pausar';
+            } else {
+                dot.className = 'w-3.5 h-3.5 rounded-full bg-slate-500';
+                txt.textContent = totalSeconds > 0 ? 'Pausado' : 'Aguardando início';
+                btn.className = 'h-12 px-4 sm:px-5 rounded-xl font-bold text-sm sm:text-base uppercase tracking-wide shadow-md transition active:scale-95 bg-emerald-600 hover:bg-emerald-500 text-white flex items-center gap-1.5';
+                btnTxt.textContent = totalSeconds > 0 ? 'Retomar' : 'Iniciar PCR';
+            }
+        }
+
+        function updateTimerDisplays() {
+            document.getElementById('mainTimerDisplay').textContent = formatMMSS(totalSeconds);
+            document.getElementById('rcpTimerDisplay').textContent = formatMMSS(rcpSeconds);
+            document.getElementById('rcpCycleCount').textContent = rcpCycle;
+
+            // RCP Progress & Alert
+            const rcpPct = (rcpSeconds / 120) * 100;
+            const rcpBar = document.getElementById('rcpProgressBar');
+            const rcpCard = document.getElementById('rcpCard');
+            const rcpMsg = document.getElementById('rcpStatusMsg');
+
+            rcpBar.style.width = `${rcpPct}%`;
+            if (rcpSeconds === 0) {
+                rcpCard.classList.add('animate-urgent');
+                rcpBar.className = 'h-full bg-red-500 transition-all duration-300';
+                rcpMsg.textContent = '⚠ CHECAR RITMO / TROCAR COMPRESSOR!';
+                rcpMsg.className = 'text-[11px] font-bold text-red-400 mt-0.5';
+            } else {
+                rcpCard.classList.remove('animate-urgent');
+                rcpBar.className = rcpSeconds <= 15 ? 'h-full bg-red-500 transition-all duration-300' : 'h-full bg-amber-500 transition-all duration-300';
+                rcpMsg.textContent = 'Trocar compressor / Checar ritmo';
+                rcpMsg.className = 'text-[11px] text-slate-400 mt-0.5';
+            }
+
+            // Adrenaline Display & Alert
+            const adrenCard = document.getElementById('adrenCard');
+            const adrenDisplay = document.getElementById('adrenTimerDisplay');
+            const adrenMsg = document.getElementById('adrenStatusMsg');
+
+            if (adrenSeconds === null) {
+                adrenDisplay.textContent = '--:--';
+                adrenDisplay.className = 'font-mono text-4xl sm:text-5xl font-black text-slate-500 tabular-nums tracking-tight';
+                adrenCard.classList.remove('animate-warning', 'animate-urgent');
+                adrenMsg.textContent = 'Nenhuma dose administrada ainda';
+                adrenMsg.className = 'text-[11px] text-slate-400 mt-0.5';
+            } else {
+                adrenDisplay.textContent = formatMMSS(adrenSeconds);
+                if (adrenSeconds >= 300) {
+                    adrenCard.classList.remove('animate-warning');
+                    adrenCard.classList.add('animate-urgent');
+                    adrenDisplay.className = 'font-mono text-4xl sm:text-5xl font-black text-red-400 tabular-nums tracking-tight';
+                    adrenMsg.textContent = '⚠ PASSOU DE 5 MIN! CONSIDERAR NOVA DOSE';
+                    adrenMsg.className = 'text-[11px] font-bold text-red-400 mt-0.5';
+                } else if (adrenSeconds >= 180) {
+                    adrenCard.classList.remove('animate-urgent');
+                    adrenCard.classList.add('animate-warning');
+                    adrenDisplay.className = 'font-mono text-4xl sm:text-5xl font-black text-yellow-400 tabular-nums tracking-tight';
+                    adrenMsg.textContent = 'Janela ideal (3–5 min) para próxima dose';
+                    adrenMsg.className = 'text-[11px] font-bold text-yellow-300 mt-0.5';
+                } else {
+                    adrenCard.classList.remove('animate-warning', 'animate-urgent');
+                    adrenDisplay.className = 'font-mono text-4xl sm:text-5xl font-black text-white tabular-nums tracking-tight';
+                    adrenMsg.textContent = 'Intervalo alvo: 3 a 5 min';
+                    adrenMsg.className = 'text-[11px] text-slate-400 mt-0.5';
+                }
+            }
+        }
+
+        function restartRcpCycle(logIt = false) {
+            ensureStarted();
+            rcpSeconds = 120;
+            rcpCycle++;
+            if (logIt) {
+                logEvent(`Reiniciado ciclo de RCP (#${rcpCycle})`, 'info');
+            }
+            updateTimerDisplays();
+        }
+
+        function ensureStarted() {
+            if (!isRunning && !isFinished && totalSeconds === 0) {
+                startPCR();
+            }
+        }
+
+        // ===== Patient Info =====
+        function togglePatientPanel() {
+            const panel = document.getElementById('patientPanel');
+            const chevron = document.getElementById('patientChevron');
+            panel.classList.toggle('hidden');
+            chevron.classList.toggle('rotate-180');
+        }
+
+        function updatePatientSummary() {
+            const name = document.getElementById('ptName').value.trim();
+            const age = document.getElementById('ptAge').value.trim();
+            const weight = parseFloat(document.getElementById('ptWeight').value);
+            const parts = [];
+            if (name) parts.push(name);
+            if (age) parts.push(`${age}a`);
+            if (!isNaN(weight) && weight > 0) {
+                parts.push(`${weight}kg`);
+                const lidoMin = Math.round(weight * 1);
+                const lidoMax = Math.round(weight * 1.5);
+                const hint = document.getElementById('weightHint');
+                hint.textContent = `Dica rápida (${weight} kg): Lidocaína 1ª dose ≈ ${lidoMin}–${lidoMax} mg`;
+                hint.classList.remove('hidden');
+            } else {
+                document.getElementById('weightHint').classList.add('hidden');
+            }
+            document.getElementById('patientSummaryBadge').textContent = parts.length ? `• ${parts.join(' | ')}` : '';
+        }
+
+        // ===== Actions & Event Logging =====
+        function logEvent(text, type = 'info', skipAutoStart = false) {
+            if (!skipAutoStart) ensureStarted();
+            const entry = {
+                id: Date.now() + Math.random(),
+                clock: getClockTime(),
+                elapsed: formatMMSS(totalSeconds),
+                text,
+                type
+            };
+            events.unshift(entry);
+            renderEvents();
+        }
+
+        function logRhythm(rhythm, isShockable) {
+            ensureStarted();
+            currentRhythm = rhythm;
+            if (!initialRhythm) initialRhythm = rhythm;
+            document.getElementById('activeRhythmLabel').textContent = `Atual: ${rhythm}`;
+
+            document.querySelectorAll('.rhythm-btn').forEach(btn => {
+                if (btn.dataset.rhythm === rhythm) {
+                    btn.classList.add('ring-2', 'ring-white', 'scale-[1.02]');
+                } else {
+                    btn.classList.remove('ring-2', 'ring-white', 'scale-[1.02]');
+                }
+            });
+
+            logEvent(`Ritmo verificado: ${rhythm} (${isShockable ? 'Chocável' : 'Não chocável'})`, isShockable ? 'shock' : 'info');
+        }
+
+        function selectEnergy(joules) {
+            selectedEnergy = joules;
+            document.getElementById('selectedEnergyLabel').textContent = `${joules}J`;
+            document.querySelectorAll('.energy-btn').forEach(btn => {
+                if (parseInt(btn.dataset.energy) === joules) {
+                    btn.className = 'energy-btn flex-1 min-h-[38px] rounded-lg text-xs font-bold bg-red-600 text-white border border-red-400';
+                } else {
+                    btn.className = 'energy-btn flex-1 min-h-[38px] rounded-lg text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700';
+                }
+            });
+        }
+
+        function logShock() {
+            ensureStarted();
+            shockCount++;
+            document.getElementById('shockCountBadge').textContent = shockCount;
+            logEvent(`⚡ Choque #${shockCount} aplicado (${selectedEnergy} J)`, 'shock');
+            playBeep(520, 0.15);
+            // Reset RCP cycle automatically after shock
+            rcpSeconds = 120;
+            updateTimerDisplays();
+        }
+
+        function logAdrenaline() {
+            ensureStarted();
+            drugCounts.adrenalina++;
+            adrenSeconds = 0;
+            document.getElementById('adrenCountBadge').textContent = drugCounts.adrenalina;
+            logEvent(`💉 Adrenalina 1 mg EV/IO (dose #${drugCounts.adrenalina})`, 'drug');
+            updateTimerDisplays();
+        }
+
+        function logDrug(label, key) {
+            ensureStarted();
+            if (key && drugCounts[key] !== undefined) {
+                drugCounts[key]++;
+            }
+            logEvent(`💊 ${label}`, 'drug');
+        }
+
+        function logEtco2() {
+            const val = document.getElementById('etco2Input').value.trim();
+            if (val) {
+                logEvent(`Capnografia (ETCO₂): ${val} mmHg`, 'airway');
+                document.getElementById('etco2Input').value = '';
+            } else {
+                logEvent('Capnografia (ETCO₂) instalada', 'airway');
+            }
+        }
+
+        function logCustomEvent() {
+            const input = document.getElementById('customEventInput');
+            const val = input.value.trim();
+            if (!val) return;
+            logEvent(`Conduta/Medicação: ${val}`, 'info');
+            input.value = '';
+        }
+
+        function logOutcome(result) {
+            if (isFinished) return;
+            ensureStarted();
+            outcome = result;
+            isFinished = true;
+            pausePCR();
+            const label = result === 'RCE'
+                ? '✓ DESFECHO: RCE (Retorno da Circulação Espontânea)'
+                : '✕ DESFECHO: Óbito / Interrompidos esforços de RCP';
+            logEvent(label, result === 'RCE' ? 'rosc' : 'end', true);
+            updateHeaderStatus();
+            showToast(result === 'RCE' ? 'RCE registrado! Use "Copiar Evolução"' : 'Óbito registrado. Use "Copiar Evolução"');
+        }
+
+        function undoLastEvent() {
+            if (events.length === 0) return;
+            const removed = events.shift();
+            if (removed.type === 'shock' && removed.text.includes('Choque #')) {
+                shockCount = Math.max(0, shockCount - 1);
+                document.getElementById('shockCountBadge').textContent = shockCount;
+            }
+            if (removed.text.includes('Adrenalina 1 mg')) {
+                drugCounts.adrenalina = Math.max(0, drugCounts.adrenalina - 1);
+                document.getElementById('adrenCountBadge').textContent = drugCounts.adrenalina;
+            }
+            renderEvents();
+            showToast('Último registro removido');
+        }
+
+        function renderEvents() {
+            const list = document.getElementById('eventLogList');
+            document.getElementById('eventCount').textContent = events.length;
+
+            if (events.length === 0) {
+                list.innerHTML = `<div class="text-center py-6 text-slate-500 text-xs">Nenhum evento registrado ainda.</div>`;
+                return;
+            }
+
+            list.innerHTML = events.map(ev => {
+                let badgeColor = 'border-slate-800 bg-slate-950/60 text-slate-200';
+                if (ev.type === 'shock') badgeColor = 'border-red-900/70 bg-red-950/40 text-red-200';
+                if (ev.type === 'drug') badgeColor = 'border-yellow-900/60 bg-yellow-950/30 text-yellow-200';
+                if (ev.type === 'airway') badgeColor = 'border-blue-900/60 bg-blue-950/30 text-blue-200';
+                if (ev.type === 'rosc') badgeColor = 'border-emerald-600/70 bg-emerald-950/50 text-emerald-200';
+
+                return `
+                    <div class="flex items-start gap-2.5 px-3 py-2 rounded-xl border ${badgeColor} text-xs sm:text-sm">
+                        <div class="font-mono text-[11px] font-bold text-slate-400 shrink-0 pt-0.5 leading-tight">
+                            <div class="text-white">${ev.elapsed}</div>
+                            <div class="opacity-70">${ev.clock}</div>
+                        </div>
+                        <div class="font-medium leading-snug break-words flex-1">${ev.text}</div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // ===== Export Evolution Text =====
+        function copyEvolution() {
+            const name = document.getElementById('ptName').value.trim();
+            const age = document.getElementById('ptAge').value.trim();
+            const weight = document.getElementById('ptWeight').value.trim();
+
+            const checkedLabels = [...items5H, ...items5T]
+                .filter(i => checkedCauses.has(i.id))
+                .map(i => i.label);
+
+            let text = `=== REGISTRO DE PCR / ACLS ===\n`;
+            if (name || age || weight) {
+                text += `Paciente: ${name || 'N/I'}${age ? ` | Idade: ${age} anos` : ''}${weight ? ` | Peso aprox.: ${weight} kg` : ''}\n`;
+            }
+            text += `Duração total da PCR: ${formatMMSS(totalSeconds)}\n`;
+            text += `Ritmo inicial: ${initialRhythm || 'N/I'} | Último ritmo: ${currentRhythm || 'N/I'}\n`;
+            text += `Total de choques: ${shockCount}\n`;
+            text += `Doses de Adrenalina (1 mg): ${drugCounts.adrenalina}\n`;
+            if (drugCounts.amiodarona > 0) text += `Amiodarona: ${drugCounts.amiodarona} dose(s)\n`;
+            if (drugCounts.lidocaina > 0) text += `Lidocaína: ${drugCounts.lidocaina} dose(s)\n`;
+            if (drugCounts.bicarbonato > 0) text += `Bicarbonato de Sódio: ${drugCounts.bicarbonato} dose(s)\n`;
+            if (drugCounts.magnesio > 0) text += `Sulfato de Magnésio: ${drugCounts.magnesio} dose(s)\n`;
+            if (drugCounts.calcio > 0) text += `Gluconato de Cálcio: ${drugCounts.calcio} dose(s)\n`;
+            if (checkedLabels.length > 0) {
+                text += `Causas reversíveis (5H/5T) revisadas: ${checkedLabels.join(', ')}\n`;
+            }
+            text += `Desfecho: ${outcome === 'RCE' ? 'RCE (Retorno da Circulação Espontânea)' : outcome === 'OBITO' ? 'Óbito / Interrompidos esforços' : 'Em andamento'}\n`;
+            text += `\n--- CRONOLOGIA ---\n`;
+
+            // Reverse so it prints chronologically from start to end
+            const chronological = [...events].reverse();
+            chronological.forEach(ev => {
+                text += `[${ev.elapsed} | ${ev.clock}] ${ev.text}\n`;
+            });
+
+            // Copy using fallback execCommand for maximum iframe compatibility
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.select();
+            try {
+                document.execCommand('copy');
+                showToast('Copiado para a área de transferência!');
+            } catch (err) {
+                showToast('Não foi possível copiar automaticamente');
+            }
+            document.body.removeChild(textarea);
+        }
+
+        // ===== Toast & Reset Modal =====
+        let toastTimeout = null;
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastText').textContent = msg;
+            toast.classList.remove('opacity-0');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => toast.classList.add('opacity-0'), 2600);
+        }
+
+        function openResetModal() {
+            document.getElementById('resetModal').classList.remove('hidden');
+        }
+
+        function closeResetModal() {
+            document.getElementById('resetModal').classList.add('hidden');
+        }
+
+        function confirmReset() {
+            closeResetModal();
+            clearInterval(mainInterval);
+            isRunning = false;
+            isFinished = false;
+            totalSeconds = 0;
+            rcpSeconds = 120;
+            rcpCycle = 1;
+            adrenSeconds = null;
+            currentRhythm = null;
+            initialRhythm = null;
+            outcome = null;
+            shockCount = 0;
+            drugCounts = { adrenalina: 0, amiodarona: 0, lidocaina: 0, bicarbonato: 0, magnesio: 0, calcio: 0 };
+            events = [];
+            checkedCauses.clear();
+
+            document.getElementById('shockCountBadge').textContent = '0';
+            document.getElementById('adrenCountBadge').textContent = '0';
+            document.getElementById('activeRhythmLabel').textContent = 'Nenhum selecionado';
+            document.querySelectorAll('.rhythm-btn').forEach(btn => btn.classList.remove('ring-2', 'ring-white', 'scale-[1.02]'));
+
+            renderChecklists();
+            renderEvents();
+            updateTimerDisplays();
+            updateHeaderStatus();
+            showToast('Folha de parada reiniciada');
+        }
+    </script>
+</body>
+</html>
