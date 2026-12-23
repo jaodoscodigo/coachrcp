@@ -476,7 +476,7 @@
                 checkedCauses.add(id);
                 if (isRunning) {
                     snap();
-                    checkedCauses.delete(id); undoStack[undoStack.length - 1] = JSON.stringify({ ...clinical(), acc, since, isRunning }); checkedCauses.add(id);
+                    checkedCauses.delete(id); undoStack[undoStack.length - 1] = JSON.stringify({ ...clinical(), events: undefined, n: events.length, acc, since, isRunning }); checkedCauses.add(id);
                     logEvent(`Causa revisada/suspeita: ${label}`, 'info');
                 }
             }
@@ -559,7 +559,7 @@
         }
 
         function tick() {
-            const rcp = rcpSeconds, adr = adrenSeconds;
+            const total = totalSeconds, rcp = rcpSeconds, adr = adrenSeconds;
             sync();
             if (isRunning && rcp > 0 && rcpSeconds === 0) {
                 playBeep(980, 0.25);
@@ -567,7 +567,7 @@
                 setTimeout(() => playBeep(1180, 0.4), 600);
             }
             if (!isFinished && adr !== null && [180, 300].some(t => adr < t && adrenSeconds >= t)) playBeep(660, 0.25);
-            updateTimerDisplays();
+            if (total !== totalSeconds || rcp !== rcpSeconds || adr !== adrenSeconds) updateTimerDisplays();
         }
 
         // ===== Persistence & Undo =====
@@ -580,7 +580,7 @@
         }
 
         function snap() {
-            undoStack.push(JSON.stringify({ ...clinical(), acc, since, isRunning }));
+            undoStack.push(JSON.stringify({ ...clinical(), events: undefined, n: events.length, acc, since, isRunning }));
             if (undoStack.length > 60) undoStack.shift();
         }
 
@@ -881,7 +881,7 @@
             if (!undoStack.length) return showToast('Nada para desfazer (use ↺ para zerar)');
             const s = JSON.parse(undoStack.pop());
             const reopen = isFinished && !s.isFinished;
-            setClinical(s);
+            setClinical({ ...s, events: events.slice(events.length - s.n) });
             if (reopen) ({ acc, since, isRunning } = s);
             refreshUI();
             save();
